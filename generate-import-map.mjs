@@ -129,8 +129,8 @@ function isNewer(versionA, versionB) {
 // ============================================================================
 
 const IMPORT_PATTERNS = [
-  /import\s+(?:[\w*{}\s,]+?\s+from\s+)?['"]([^'"]+)['"]/g,
-  /export\s+(?:[\w*{}\s,]+?\s+)?from\s+['"]([^'"]+)['"]/g,
+  /import\s+(?:[\w*{}\s,]*\s+from\s*)?['"]([^'"]+)['"]/g,
+  /export\s+(?:[\w*{}\s,]*\s+)?from\s+['"]([^'"]+)['"]/g,
   /export\s*\*\s*from\s+['"]([^'"]+)['"]/g,
   /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
 ];
@@ -154,7 +154,15 @@ function isBareSpecifier(spec) {
 }
 
 function isJsDelivrUrl(spec) {
-  return spec.startsWith('https://cdn.jsdelivr.net/npm/');
+  return spec.startsWith('https://cdn.jsdelivr.net/npm/') || spec.startsWith('/npm/');
+}
+
+function resolveJsDelivrUrl(spec) {
+  if (spec.startsWith('https://')) return spec;
+  if (spec.startsWith('/npm/')) {
+    return `https://cdn.jsdelivr.net${spec}`;
+  }
+  return null;
 }
 
 // ============================================================================
@@ -213,7 +221,20 @@ async function crawlPackage(config, pkgInfo, state) {
     return null;
   }
 
-  const resolvedVersion = normalized.version || requestedVersion;
+  let resolvedVersion = normalized.version || requestedVersion;
+
+  if (!resolvedVersion) {
+    try {
+      const pkgJsonUrl = `https://cdn.jsdelivr.net/npm/${fullName}/package.json`;
+      const pkgResponse = await fetch(pkgJsonUrl);
+      if (pkgResponse.ok) {
+        const pkgMeta = await pkgResponse.json();
+        resolvedVersion = pkgMeta.version;
+      }
+    } catch (err) {
+      // ignore - version remains null
+    }
+  }
   const pkgData = {
     fullName,
     name: pkgInfo.name,
@@ -245,9 +266,12 @@ async function crawlPackage(config, pkgInfo, state) {
       const parsed = parsePackageSpecifier(spec);
       await crawlPackage(config, parsed, state);
     } else if (isJsDelivrUrl(spec)) {
-      const normalized = normalizeJsDelivrUrl(spec);
-      if (normalized) {
-        await crawlPackage(config, { ...normalized.pkg, subpath: normalized.subpath }, state);
+      const resolvedUrl = resolveJsDelivrUrl(spec);
+      if (resolvedUrl) {
+        const normalized = normalizeJsDelivrUrl(resolvedUrl);
+        if (normalized) {
+          await crawlPackage(config, { ...normalized.pkg, subpath: normalized.subpath }, state);
+        }
       }
     }
   }

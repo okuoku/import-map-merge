@@ -83,8 +83,8 @@ function compareSemver(a, b) {
 function isNewer(a, b) { return compareSemver(a, b) > 0; }
 
 const IMPORT_PATTERNS = [
-  /import\s+(?:[\w*{}\s,]+?\s+from\s+)?['"]([^'"]+)['"]/g,
-  /export\s+(?:[\w*{}\s,]+?\s+)?from\s+['"]([^'"]+)['"]/g,
+  /import\s+(?:[\w*{}\s,]*\s+from\s*)?['"]([^'"]+)['"]/g,
+  /export\s+(?:[\w*{}\s,]*\s+)?from\s+['"]([^'"]+)['"]/g,
   /export\s*\*\s*from\s+['"]([^'"]+)['"]/g,
   /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
 ];
@@ -220,6 +220,8 @@ const importTests = [
   { code: 'export * from "react"', expected: ['react'] },
   { code: 'const mod = await import("react")', expected: ['react'] },
   { code: 'import React from "react"\nexport { useState } from "react"\nexport * from "scheduler"\nawait import("loose-envify")', expected: ['react', 'react', 'scheduler', 'loose-envify'] },
+  { code: 'import r from"/npm/react@19/+esm"', expected: ['/npm/react@19/+esm'] },
+  { code: 'import e from"/npm/react@19.2.4/+esm";', expected: ['/npm/react@19.2.4/+esm'] },
 ];
 
 let test4Passed = 0;
