@@ -194,7 +194,7 @@ async function fetchWithRedirect(url, fetchedUrls = new Set()) {
 // Package Crawler
 // ============================================================================
 
-async function crawlPackage(config, pkgInfo, state) {
+async function crawlPackage(config, pkgInfo, state, mergePkgs) {
   const { fullName, version: requestedVersion } = pkgInfo;
   const cacheKey = `${fullName}${requestedVersion ? '@' + requestedVersion : ''}`;
 
@@ -264,13 +264,19 @@ async function crawlPackage(config, pkgInfo, state) {
 
     if (isBareSpecifier(spec)) {
       const parsed = parsePackageSpecifier(spec);
-      await crawlPackage(config, parsed, state);
+      await crawlPackage(config, parsed, state, mergePkgs);
     } else if (isJsDelivrUrl(spec)) {
       const resolvedUrl = resolveJsDelivrUrl(spec);
       if (resolvedUrl) {
         const normalized = normalizeJsDelivrUrl(resolvedUrl);
         if (normalized) {
-          await crawlPackage(config, { ...normalized.pkg, subpath: normalized.subpath }, state);
+          if (mergePkgs.has(normalized.pkg.fullName) && normalized.version) {
+            if (!state.mergeImports.has(normalized.pkg.fullName)) {
+              state.mergeImports.set(normalized.pkg.fullName, new Set());
+            }
+            state.mergeImports.get(normalized.pkg.fullName).add(normalized.version);
+          }
+          await crawlPackage(config, { ...normalized.pkg, subpath: normalized.subpath }, state, mergePkgs);
         }
       }
     }
@@ -316,7 +322,15 @@ function generateImportMap(config, state) {
 
     const mergedVersion = pkgRecord.latest;
 
-    for (const version of pkgRecord.versions) {
+    const allVersions = new Set(pkgRecord.versions);
+    const mergeDiscoveredVersions = state.mergeImports.get(fullName);
+    if (mergeDiscoveredVersions) {
+      for (const version of mergeDiscoveredVersions) {
+        allVersions.add(version);
+      }
+    }
+
+    for (const version of allVersions) {
       if (!version || version === mergedVersion) continue;
 
       const fromPrefix = `https://cdn.jsdelivr.net/npm/${fullName}@${version}/`;
@@ -387,13 +401,16 @@ async function main() {
   const state = {
     visited: new Set(),
     fetchedUrls: new Set(),
-    packages: new Map()
+    packages: new Map(),
+    mergeImports: new Map()
   };
+
+  const mergePkgs = new Set(config.merge.map(p => parsePackageSpecifier(p).fullName));
 
   for (const pkgSpec of config.require) {
     try {
       const parsed = parsePackageSpecifier(pkgSpec);
-      await crawlPackage(config, parsed, state);
+      await crawlPackage(config, parsed, state, mergePkgs);
     } catch (err) {
       console.error(`Error processing ${pkgSpec}: ${err.message}`);
       process.exit(1);
@@ -404,7 +421,7 @@ async function main() {
     if (config.require.includes(pkgSpec)) continue;
     try {
       const parsed = parsePackageSpecifier(pkgSpec);
-      await crawlPackage(config, parsed, state);
+      await crawlPackage(config, parsed, state, mergePkgs);
     } catch (err) {
       console.error(`Error processing ${pkgSpec}: ${err.message}`);
       process.exit(1);

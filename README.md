@@ -20,7 +20,7 @@ Create a JSON config file with the following structure:
 ```
 
 - **`require`**: Array of package specifiers to include in the import map. Each specifier can optionally include a version (e.g., `react@18`).
-- **`merge`**: Array of packages whose transitive dependencies should be unified to the newest version discovered during crawling.
+- **`merge`**: Array of packages whose transitive dependencies should be unified to the newest version discovered during crawling. Override entries are emitted for all discovered versions of packages in `merge`.
 
 ### Package Specifier Formats
 
