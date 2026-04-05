@@ -129,7 +129,8 @@ function isNewer(versionA, versionB) {
 // ============================================================================
 
 const IMPORT_PATTERNS = [
-  /import\s+(?:[\w*{}\s,]*\s+from\s*)?['"]([^'"]+)['"]/g,
+  /import\s*(?:[\w*{}\s,]+)?\s*from\s*['"]([^'"]+)['"]/g,
+  /import\s*['"]([^'"]+)['"]/g,
   /export\s+(?:[\w*{}\s,]*\s+)?from\s+['"]([^'"]+)['"]/g,
   /export\s*\*\s*from\s+['"]([^'"]+)['"]/g,
   /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
@@ -254,6 +255,13 @@ async function crawlPackage(config, pkgInfo, state, mergePkgs) {
     }
   }
 
+  if (mergePkgs.has(fullName) && resolvedVersion) {
+    if (!state.mergeImports.has(fullName)) {
+      state.mergeImports.set(fullName, new Set());
+    }
+    state.mergeImports.get(fullName).add(resolvedVersion);
+  }
+
   const sourceCode = fetched.content;
   if (!sourceCode) return pkgData;
 
@@ -331,7 +339,7 @@ function generateImportMap(config, state) {
     }
 
     for (const version of allVersions) {
-      if (!version || version === mergedVersion) continue;
+      if (!version) continue;
 
       const fromPrefix = `https://cdn.jsdelivr.net/npm/${fullName}@${version}/`;
       const toUrl = makePackageUrl(parsed, mergedVersion);

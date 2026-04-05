@@ -83,7 +83,8 @@ function compareSemver(a, b) {
 function isNewer(a, b) { return compareSemver(a, b) > 0; }
 
 const IMPORT_PATTERNS = [
-  /import\s+(?:[\w*{}\s,]*\s+from\s*)?['"]([^'"]+)['"]/g,
+  /import\s*(?:[\w*{}\s,]+)?\s*from\s*['"]([^'"]+)['"]/g,
+  /import\s*['"]([^'"]+)['"]/g,
   /export\s+(?:[\w*{}\s,]*\s+)?from\s+['"]([^'"]+)['"]/g,
   /export\s*\*\s*from\s+['"]([^'"]+)['"]/g,
   /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
@@ -257,6 +258,7 @@ const mergeTests = [
     merged: '18.3.1',
     expectedRemaps: [
       { from: 'https://cdn.jsdelivr.net/npm/react@18.2.0/', to: 'https://cdn.jsdelivr.net/npm/react@18.3.1/+esm' },
+      { from: 'https://cdn.jsdelivr.net/npm/react@18.3.1/', to: 'https://cdn.jsdelivr.net/npm/react@18.3.1/+esm' },
       { from: 'https://cdn.jsdelivr.net/npm/react@17.0.2/', to: 'https://cdn.jsdelivr.net/npm/react@18.3.1/+esm' },
     ]
   },
@@ -268,7 +270,7 @@ let test5Failed = 0;
 for (const { versions, merged, expectedRemaps } of mergeTests) {
   const remaps = [];
   for (const version of versions) {
-    if (version === merged) continue;
+    if (!version) continue;
     const fromPrefix = `https://cdn.jsdelivr.net/npm/react@${version}/`;
     const toUrl = `https://cdn.jsdelivr.net/npm/react@${merged}/+esm`;
     remaps.push({ fromKey: fromPrefix, to: toUrl });
