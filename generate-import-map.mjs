@@ -278,12 +278,27 @@ async function crawlPackage(config, pkgInfo, state, mergePkgs) {
       if (resolvedUrl) {
         const normalized = normalizeJsDelivrUrl(resolvedUrl);
         if (normalized) {
-          if (mergePkgs.has(normalized.pkg.fullName) && normalized.version) {
-            if (!state.mergeImports.has(normalized.pkg.fullName)) {
-              state.mergeImports.set(normalized.pkg.fullName, new Set());
+          const targetPkg = normalized.pkg.fullName;
+          const targetVersion = normalized.version;
+
+          if (targetVersion) {
+            if (!state.discoveredImports.has(targetPkg)) {
+              state.discoveredImports.set(targetPkg, new Map());
             }
-            state.mergeImports.get(normalized.pkg.fullName).add(normalized.version);
+            const pkgVersions = state.discoveredImports.get(targetPkg);
+            if (!pkgVersions.has(targetVersion)) {
+              pkgVersions.set(targetVersion, new Set());
+            }
+            pkgVersions.get(targetVersion).add(`${fullName}@${resolvedVersion}`);
+
+            if (mergePkgs.has(targetPkg)) {
+              if (!state.mergeImports.has(targetPkg)) {
+                state.mergeImports.set(targetPkg, new Set());
+              }
+              state.mergeImports.get(targetPkg).add(targetVersion);
+            }
           }
+
           await crawlPackage(config, { ...normalized.pkg, subpath: normalized.subpath }, state, mergePkgs);
         }
       }
@@ -410,7 +425,8 @@ async function main() {
     visited: new Set(),
     fetchedUrls: new Set(),
     packages: new Map(),
-    mergeImports: new Map()
+    mergeImports: new Map(),
+    discoveredImports: new Map()
   };
 
   const mergePkgs = new Set(config.merge.map(p => parsePackageSpecifier(p).fullName));
@@ -436,8 +452,33 @@ async function main() {
     }
   }
 
+  emitVersionWarnings(state, mergePkgs);
+
   const importMap = generateImportMap(config, state);
   console.log(JSON.stringify(importMap, null, 2));
+}
+
+function emitVersionWarnings(state, mergePkgs) {
+  const warnings = [];
+
+  for (const [pkgName, versions] of state.discoveredImports) {
+    if (mergePkgs.has(pkgName)) continue;
+    if (versions.size <= 1) continue;
+
+    const versionList = [...versions.entries()].map(([ver, sources]) => {
+      const sourceList = [...sources].sort();
+      return `    ${ver}:\n      imported by: ${sourceList.join(', ')}`;
+    });
+
+    warnings.push(`Warning: Multiple versions of "${pkgName}" found:\n${versionList.join('\n')}`);
+  }
+
+  for (const warning of warnings) {
+    console.error(warning);
+    if (warnings.indexOf(warning) < warnings.length - 1) {
+      console.error('');
+    }
+  }
 }
 
 main().catch(err => {

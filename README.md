@@ -64,6 +64,20 @@ This ensures that:
 - Direct imports of `react` resolve to `18.3.1`
 - Transitive imports from `+esm` URLs like `react@18.2.0/jsx-runtime/+esm` are automatically redirected to `18.3.1`
 
+## Version Conflict Warnings
+
+If a package (not in `merge`) is imported with different versions during crawling, a warning is emitted:
+
+```
+Warning: Multiple versions of "react" found:
+    18.3.1:
+      imported by: react-dom@18, scheduler@0.27.0
+    19.2.4:
+      imported by: react-dom@19.2.4
+```
+
+This helps identify packages that might benefit from being added to `merge`.
+
 ## Example Config
 
 ```json
